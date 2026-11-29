@@ -286,7 +286,7 @@ function WelcomeModal({
             </h2>
             <p className="welcome-tagline">See clearly. Move deliberately!</p>
             <p className="welcome-subtitle">Remember when breaking a twenty-dollar bill at the store meant turning it into smaller, more useful money, enough for the decent shopping and the leftover change in your pocket?</p>
-            <p className="welcome-subtitle welcome-subtitle-primary"><BrandName /> works the same way with your financial life: it consolidates your <span className="welcome-subtitle-emphasis">assets/liabilities</span> in one place, then breaks everything down into <span className="welcome-subtitle-emphasis">clear, useful pieces</span> so you can see how your everyday choices move you closer to the life you’re building!</p>
+            <p className="welcome-subtitle welcome-subtitle-primary">That’s the idea behind <BrandName />: consolidate your <span className="welcome-subtitle-emphasis">assets and liabilities</span> under one roof, then break that big financial picture down into <span className="welcome-subtitle-emphasis">smaller, useful pieces</span>—so you can see where you stand today and how your choices add up to the life you’re building!</p>
             <p className="welcome-subtitle welcome-subtitle-faint"><BrandName /> currently supports most major Canadian financial institutions.</p>
           </div>
           <div className="welcome-body">

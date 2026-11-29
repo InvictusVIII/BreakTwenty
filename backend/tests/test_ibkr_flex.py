@@ -7,6 +7,7 @@ import unittest
 from datetime import date
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -259,7 +260,7 @@ class _FakeFlexResponse:
 
 
 class _FakeFlexClient:
-    def __init__(self, responses: list[_FakeFlexResponse]) -> None:
+    def __init__(self, responses: list[_FakeFlexResponse | Exception]) -> None:
         self._responses = responses
         self.calls = 0
         self.urls = []
@@ -274,6 +275,8 @@ class _FakeFlexClient:
         self.urls.append(url)
         response = self._responses[min(self.calls, len(self._responses) - 1)]
         self.calls += 1
+        if isinstance(response, Exception):
+            raise response
         return response
 
 
@@ -496,6 +499,56 @@ class IBKRFlexRequestRetryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [call.args[0] for call in sleep.await_args_list],
             [FLEX_FETCH_INITIAL_DELAY_SECONDS] + [7] * 21,
+        )
+
+    async def test_fetch_retries_transport_failure_then_succeeds(self) -> None:
+        ready_xml = "<FlexQueryResponse><FlexStatements /></FlexQueryResponse>"
+        client = _FakeFlexClient([
+            httpx.ConnectError("[Errno -2] Name or service not known"),
+            _FakeFlexResponse(200, ready_xml),
+        ])
+
+        with (
+            patch("app.services.flex_query.httpx.AsyncClient", return_value=client),
+            patch("app.services.flex_query.asyncio.sleep", AsyncMock()) as sleep,
+        ):
+            xml = await fetch_flex_report(
+                "token",
+                "ref",
+                _GDC_FLEX_STATEMENT_URL,
+                user_id=1,
+            )
+
+        self.assertEqual(xml, ready_xml)
+        self.assertEqual(client.calls, 2)
+        self.assertEqual(client.urls, [_GDC_FLEX_STATEMENT_URL] * 2)
+        self.assertEqual(
+            [call.args[0] for call in sleep.await_args_list],
+            [FLEX_FETCH_INITIAL_DELAY_SECONDS, 7],
+        )
+
+    async def test_fetch_raises_final_transport_failure(self) -> None:
+        client = _FakeFlexClient([
+            httpx.ConnectError("[Errno -2] Name or service not known"),
+        ])
+
+        with (
+            patch("app.services.flex_query.httpx.AsyncClient", return_value=client),
+            patch("app.services.flex_query.asyncio.sleep", AsyncMock()) as sleep,
+        ):
+            with self.assertRaises(httpx.ConnectError):
+                await fetch_flex_report(
+                    "token",
+                    "ref",
+                    _GDC_FLEX_STATEMENT_URL,
+                    max_retries=3,
+                    user_id=1,
+                )
+
+        self.assertEqual(client.calls, 3)
+        self.assertEqual(
+            [call.args[0] for call in sleep.await_args_list],
+            [FLEX_FETCH_INITIAL_DELAY_SECONDS, 7, 7],
         )
 
     async def test_fetch_pending_exhaustion_times_out_after_configured_attempts(self) -> None:

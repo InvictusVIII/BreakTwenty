@@ -158,7 +158,7 @@ jobs:
   native_preflight_macos:
     name: Preflight unpacked macOS runtime
     needs: [prepare, build_frontend]
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - name: Check out exact candidate
@@ -215,7 +215,7 @@ jobs:
   build_macos:
     name: Build signed/notarized macOS DMG
     needs: [prepare, build_frontend, native_preflight_macos]
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - name: Check out exact candidate

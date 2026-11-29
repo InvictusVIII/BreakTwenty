@@ -168,6 +168,38 @@ class QuestradeServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(1, calls)
 
+    async def test_api_response_error_preserves_status_and_provider_code(self) -> None:
+        response = MagicMock()
+        response.status_code = 504
+        response.text = '{"code": 1011, "message": "IQ Servers timed out"}'
+        response.json.return_value = {
+            "code": 1011,
+            "message": "IQ Servers timed out",
+        }
+        client = AsyncMock()
+        client.get.return_value = response
+        client_context = MagicMock()
+        client_context.__aenter__ = AsyncMock(return_value=client)
+        client_context.__aexit__ = AsyncMock(return_value=False)
+
+        with (
+            patch.object(
+                questrade_service.httpx,
+                "AsyncClient",
+                return_value=client_context,
+            ),
+            self.assertRaises(questrade_service.QuestradeApiResponseError) as raised,
+        ):
+            await questrade_service.qt_api_get(
+                "access-token",
+                "https://api03.iq.questrade.com/",
+                "accounts/12345678/activities",
+            )
+
+        self.assertEqual(504, raised.exception.status_code)
+        self.assertEqual("1011", raised.exception.provider_code)
+        self.assertIn("IQ Servers timed out", str(raised.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

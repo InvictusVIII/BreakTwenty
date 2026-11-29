@@ -26,6 +26,8 @@ const FRONTEND_ROOT = path.join(REPOSITORY_ROOT, 'frontend');
 const JOURNEY_TIMEOUT_MS = 45000;
 const FRONTEND_TIMEOUT_MS = 15000;
 const MAX_PROCESS_OUTPUT_BYTES = 1024 * 1024;
+// Keep Linux baseline rasterization independent of the host desktop's fractional scale.
+const LINUX_VISUAL_BASELINE_SCALE_FACTOR = '1.2';
 const UPDATE_VISUAL_BASELINES = process.argv.slice(2).includes('--update-baselines');
 const VISUAL_FAILURE_ROOT = path.join(REPOSITORY_ROOT, '.breaktwenty-validation', 'visual-diffs');
 
@@ -233,7 +235,11 @@ async function waitForFrontend(frontendOrigin, child, captured) {
 
 function runElectron(executable, environment) {
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, [DESKTOP_ROOT, ISOLATED_ELECTRON_JOURNEY_FLAG], {
+    const executableArgs = process.platform === 'linux'
+      ? [`--force-device-scale-factor=${LINUX_VISUAL_BASELINE_SCALE_FACTOR}`]
+      : [];
+    executableArgs.push(DESKTOP_ROOT, ISOLATED_ELECTRON_JOURNEY_FLAG);
+    const child = spawn(executable, executableArgs, {
       cwd: DESKTOP_ROOT,
       env: environment,
       stdio: ['ignore', 'pipe', 'pipe'],

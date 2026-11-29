@@ -35,6 +35,20 @@ class QuestradeTransportError(QuestradeTemporaryError):
     pass
 
 
+class QuestradeApiResponseError(QuestradeTemporaryError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int,
+        provider_code: str | int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        normalized_provider_code = str(provider_code or "").strip()
+        self.provider_code = normalized_provider_code or None
+
+
 @dataclass(frozen=True)
 class QuestradeApiServerHealthResult:
     ok: bool
@@ -320,14 +334,18 @@ async def qt_api_get(
             if resp.status_code in (401, 403) or "unauthorized" in detail:
                 raise QuestradeAuthRequiredError("Unauthorized")
             provider_message = ""
+            provider_code: str | int | None = None
             try:
                 parsed = resp.json()
                 if isinstance(parsed, dict):
                     provider_message = _sanitize_probe_text(parsed.get("message")) or ""
+                    provider_code = parsed.get("code")
             except Exception:
                 provider_message = _sanitize_probe_text(resp.text) or ""
             suffix = f" ({provider_message})" if provider_message else ""
-            raise QuestradeTemporaryError(
-                f"Connection failed - Questrade API returned {resp.status_code}{suffix}"
+            raise QuestradeApiResponseError(
+                f"Connection failed - Questrade API returned {resp.status_code}{suffix}",
+                status_code=resp.status_code,
+                provider_code=provider_code,
             )
         return resp.json()

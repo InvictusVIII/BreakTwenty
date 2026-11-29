@@ -433,10 +433,30 @@ async def fetch_flex_report(
                 if attempt == 0
                 else FLEX_FETCH_RETRY_DELAY_SECONDS
             )
-            resp = await client.get(
-                statement_url,
-                params={"t": token, "q": reference_code, "v": "3"},
-            )
+            try:
+                resp = await client.get(
+                    statement_url,
+                    params={"t": token, "q": reference_code, "v": "3"},
+                )
+            except httpx.TransportError as exc:
+                final_attempt = attempt + 1 >= max_retries
+                log_connector_event(
+                    logger,
+                    provider=IBKR_FLEX_PROVIDER,
+                    stage=(
+                        "fetch report transport failure"
+                        if final_attempt
+                        else "fetch report transport retry"
+                    ),
+                    level="warning",
+                    user_id=user_id,
+                    error=type(exc).__name__,
+                    statement_host=statement_host,
+                    attempt=attempt + 1,
+                )
+                if final_attempt:
+                    raise
+                continue
             if resp.status_code == 200 and "FlexQueryResponse" in resp.text:
                 log_connector_event(
                     logger,

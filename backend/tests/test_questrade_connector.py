@@ -10,7 +10,7 @@ from app.connectors.questrade import QuestradeConnector
 from app.connectors.sync_context import connector_sync_context
 from app.connectors.sync_modes import AccountSyncWindow
 from app.connectors.types import SyncStatus
-from app.services.questrade import QuestradeTransportError
+from app.services.questrade import QuestradeApiResponseError, QuestradeTransportError
 
 
 class QuestradeConnectorTests(unittest.IsolatedAsyncioTestCase):
@@ -186,6 +186,118 @@ class QuestradeConnectorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(succeeded)
         self.assertEqual(transactions, [])
         self.assertEqual(2, len(requested_endpoints))
+
+    async def test_activity_provider_timeout_retries_same_api_server(self) -> None:
+        current = datetime(
+            2026,
+            5,
+            14,
+            10,
+            16,
+            44,
+            tzinfo=questrade_module.QUESTRADE_TIMEZONE,
+        )
+
+        for status_code, provider_code in ((504, None), (500, "1011")):
+            with self.subTest(status_code=status_code, provider_code=provider_code):
+                requested_servers: list[str] = []
+
+                async def fake_qt_api_get(
+                    access_token: str,
+                    api_server: str,
+                    endpoint: str,
+                    **kwargs,
+                ) -> dict:
+                    requested_servers.append(api_server)
+                    if len(requested_servers) == 1:
+                        raise QuestradeApiResponseError(
+                            "Connection failed - Questrade IQ server timed out",
+                            status_code=status_code,
+                            provider_code=provider_code,
+                        )
+                    return {"activities": []}
+
+                async def unexpected_refresh(user_id: int) -> tuple[str, str]:
+                    raise AssertionError("provider response retry must not rotate OAuth credentials")
+
+                questrade_module.qt_api_get = fake_qt_api_get
+                questrade_module.get_authenticated_client = unexpected_refresh
+                questrade_module._questrade_now = lambda: current
+
+                with patch.object(
+                    questrade_module,
+                    "QUESTRADE_ACTIVITY_RESPONSE_RETRY_DELAY_SECONDS",
+                    0.0,
+                ):
+                    transactions, succeeded = await QuestradeConnector()._fetch_activities(
+                        "token",
+                        "https://api03.iq.questrade.com/",
+                        "12345678",
+                        sync_window=AccountSyncWindow(
+                            mode="incremental",
+                            start_date=date(2026, 5, 14),
+                            end_date=date(2026, 5, 14),
+                            latest_persisted_date=date(2026, 5, 13),
+                            last_successful_fetch_date=None,
+                            overlap_days=7,
+                        ),
+                        user_id=1,
+                    )
+
+                self.assertTrue(succeeded)
+                self.assertEqual([], transactions)
+                self.assertEqual(
+                    [
+                        "https://api03.iq.questrade.com/",
+                        "https://api03.iq.questrade.com/",
+                    ],
+                    requested_servers,
+                )
+
+    async def test_activity_non_timeout_response_is_not_retried(self) -> None:
+        requested_endpoints: list[str] = []
+
+        async def fake_qt_api_get(
+            access_token: str,
+            api_server: str,
+            endpoint: str,
+            **kwargs,
+        ) -> dict:
+            requested_endpoints.append(endpoint)
+            raise QuestradeApiResponseError(
+                "Connection failed - Questrade API returned 500",
+                status_code=500,
+            )
+
+        questrade_module.qt_api_get = fake_qt_api_get
+        questrade_module._questrade_now = lambda: datetime(
+            2026,
+            5,
+            14,
+            10,
+            16,
+            44,
+            tzinfo=questrade_module.QUESTRADE_TIMEZONE,
+        )
+
+        transactions, succeeded = await QuestradeConnector()._fetch_activities(
+            "token",
+            "https://api03.iq.questrade.com/",
+            "12345678",
+            sync_window=AccountSyncWindow(
+                mode="incremental",
+                start_date=date(2026, 5, 14),
+                end_date=date(2026, 5, 14),
+                latest_persisted_date=date(2026, 5, 13),
+                last_successful_fetch_date=None,
+                overlap_days=7,
+            ),
+            user_id=1,
+        )
+
+        self.assertFalse(succeeded)
+        self.assertEqual([], transactions)
+        self.assertEqual(1, len(requested_endpoints))
 
     async def test_incremental_activity_failure_stops_after_first_chunk(self) -> None:
         requested_endpoints: list[str] = []

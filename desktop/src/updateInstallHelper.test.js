@@ -170,7 +170,7 @@ test('Windows packaging compiles, includes, and verifies the native update helpe
   assert.match(helperHarness, /native window construction/);
   assert.match(helperWorkflow, /ubuntu-latest/);
   assert.match(helperWorkflow, /windows-latest/);
-  assert.match(helperWorkflow, /macos-14/);
+  assert.match(helperWorkflow, /macos-15/);
   assert.match(helperWorkflow, /xvfb-run -a node scripts\/update_helper_harness\.js --gui-smoke/);
   assert.match(helperWorkflow, /runner\.os != 'Linux'[\s\S]*--gui-smoke/);
   assert.match(packageAction, /win-unpacked\/resources\/desktop\/update-helper\/BreakTwentyUpdateHelper\.exe/);

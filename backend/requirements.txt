@@ -15,4 +15,4 @@ cryptography==50.0.0
 defusedxml==0.7.1
 pdfminer.six==20260107
 pdfplumber==0.11.10
-Pillow==12.3.0
+Pillow==13.0.0

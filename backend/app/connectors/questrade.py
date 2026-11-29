@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 from datetime import date, datetime, time, timezone
@@ -29,6 +30,7 @@ from app.database import async_session
 from app.services.flex_query import derive_dividend_quantity_from_description
 from app.services.questrade import (
     QUESTRADE_ACTIVITY_TIMEOUT,
+    QuestradeApiResponseError,
     QuestradeAuthRequiredError,
     QuestradeTemporaryError,
     QuestradeTransportError,
@@ -50,6 +52,7 @@ QUESTRADE_MAX_HISTORY_DAYS = 3650
 # (no per-year window_start) once it has walked past the account's oldest activity.
 QUESTRADE_DURABLE_BACKFILL_CHUNK_DAYS = 365
 QUESTRADE_ACTIVITY_SERVER_RETRIES = 1
+QUESTRADE_ACTIVITY_RESPONSE_RETRY_DELAY_SECONDS = 2.0
 QUESTRADE_TIMEZONE = ZoneInfo("America/Toronto")
 
 
@@ -701,6 +704,29 @@ class QuestradeConnector(ApiProviderConnectorBase):
                     raise
                 except retryable_errors as exc:
                     last_error = exc
+                    should_retry_response = isinstance(
+                        exc,
+                        QuestradeApiResponseError,
+                    ) and (exc.status_code == 504 or exc.provider_code == "1011")
+                    if should_retry_response and attempt < attempts:
+                        log_connector_event(
+                            logger,
+                            provider=self.provider,
+                            stage="activities retry",
+                            level="warning",
+                            user_id=user_id,
+                            account=account_ref,
+                            mode=mode,
+                            chunk_start=start_time,
+                            chunk_end=end_time,
+                            attempt=attempt,
+                            max_attempts=attempts,
+                            delay_seconds=QUESTRADE_ACTIVITY_RESPONSE_RETRY_DELAY_SECONDS,
+                            status_code=exc.status_code,
+                            provider_code=exc.provider_code,
+                        )
+                        await asyncio.sleep(QUESTRADE_ACTIVITY_RESPONSE_RETRY_DELAY_SECONDS)
+                        continue
                     should_refresh = isinstance(exc, QuestradeTransportError)
                     if (
                         should_refresh
@@ -718,7 +744,7 @@ class QuestradeConnector(ApiProviderConnectorBase):
             self.record_diagnostics_fetch(
                 stage="transactions.window",
                 url=f"{api_server}v1/accounts/{account_number}/activities",
-                status=None,
+                status=getattr(last_error, "status_code", None),
                 params={"startTime": start_time, "endTime": end_time},
                 payload={
                     "error": type(last_error).__name__,

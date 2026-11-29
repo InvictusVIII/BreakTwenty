@@ -1,0 +1,89 @@
+name: CodeQL Advanced
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  CODEQL_OVERLAY_DATABASE_MODE: none
+
+concurrency:
+  group: codeql-advanced-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analyze-source:
+    name: Analyze ${{ matrix.language }}
+    if: ${{ github.repository == 'InvictusVIII/BreakTwenty' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language:
+          - actions
+          - c-cpp
+          - csharp
+          - javascript-typescript
+          - python
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          dependency-caching: none
+          trap-caching: 'false'
+
+      - name: Analyze source
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
+          upload-database: 'false'
+
+  analyze-swift:
+    name: Analyze Swift update helper
+    if: ${{ github.repository == 'InvictusVIII/BreakTwenty' }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.2
+          package-manager-cache: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: swift
+          build-mode: manual
+          dependency-caching: none
+          trap-caching: 'false'
+
+      - name: Build production Swift update helper
+        shell: bash
+        run: node scripts/build_desktop_packaged_runtime.js --output "${RUNNER_TEMP}/breaktwenty-codeql-update-helper" --update-helper-only
+
+      - name: Analyze Swift
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:swift
+          upload-database: 'false'

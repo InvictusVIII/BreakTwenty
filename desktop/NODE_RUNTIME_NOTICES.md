@@ -9,7 +9,7 @@ Each package remains under its own licence; those terms do not apply to original
 | builder-util-runtime | 9.7.0 | MIT |
 | debug | 4.4.3 | MIT |
 | electron-log | 5.4.4 | MIT |
-| electron-updater | 6.8.9 | MIT |
+| electron-updater | 6.8.11 | MIT |
 | fs-extra | 10.1.0 | MIT |
 | graceful-fs | 4.2.11 | ISC |
 | js-yaml | 4.3.2 | MIT |
@@ -368,7 +368,7 @@ Source: <https://github.com/megahertz/electron-log>
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### electron-updater 6.8.9
+### electron-updater 6.8.11
 
 Source: <https://github.com/electron-userland/electron-builder>
 
